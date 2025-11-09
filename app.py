@@ -20,6 +20,11 @@ import re
 from nltk.corpus import stopwords
 from nltk.tokenize import word_tokenize
 from nltk.stem import SnowballStemmer
+# sklearn provides a built-in stopword list we can fall back to if NLTK data
+try:
+    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS as SKL_STOPWORDS
+except Exception:
+    SKL_STOPWORDS = None
 from flask import Flask, request, render_template, jsonify
 
 # Initialize Flask app
@@ -53,9 +58,27 @@ def to_lower(text):
 
 def rem_stopwords(text):
     """NLP Technique: Stopword Removal - Removes common words using NLTK"""
-    stop_words = set(stopwords.words('english'))
-    words = word_tokenize(text)  # Tokenization: Breaking text into words
-    return [w for w in words if w not in stop_words]
+    # Prefer NLTK stopwords/tokenizer, but provide a fallback to avoid runtime
+    # failure when NLTK corpora are not installed (common on fresh environments).
+    try:
+        stop_words = set(stopwords.words('english'))
+        words = word_tokenize(text)
+    except Exception:
+        # Fallback: use sklearn's stopword list if available, otherwise a small
+        # internal set. Tokenize with a simple regex to avoid requiring NLTK
+        # punkt tokenizer.
+        if SKL_STOPWORDS is not None:
+            stop_words = set(SKL_STOPWORDS)
+        else:
+            stop_words = {
+                'the', 'a', 'an', 'and', 'or', 'if', 'in', 'on', 'at', 'to',
+                'for', 'is', 'it', 'this', 'that', 'of', 'with', 'as', 'are',
+                'was', 'were', 'be', 'by', 'from', 'have', 'has', 'had'
+            }
+        words = re.findall(r"\\b\\w+\\b", text)
+
+    # Normalize to lowercase when filtering stopwords
+    return [w for w in words if w.lower() not in stop_words]
 
 def stem_txt(text):
     """NLP Technique: Stemming - Reduces words to root forms using Snowball Stemmer"""
